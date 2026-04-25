@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Мои заметки</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="app">
+      <header class="app__header">
+        <h1>📝 Мои заметки</h1>
+        <p>Все заметки сохраняются локально в браузере.</p>
+      </header>
+
+      <section class="panel panel--editor">
+        <form id="note-form" class="note-form">
+          <label for="note-title">Заголовок</label>
+          <input id="note-title" name="title" type="text" maxlength="120" placeholder="Например: Список покупок" required />
+
+          <label for="note-content">Текст заметки</label>
+          <textarea id="note-content" name="content" rows="7" placeholder="Что нужно не забыть..." required></textarea>
+
+          <div class="actions">
+            <button id="submit-btn" type="submit">Добавить заметку</button>
+            <button id="reset-btn" type="button" class="ghost">Очистить</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel panel--list">
+        <div class="toolbar">
+          <input id="search-input" type="search" placeholder="Поиск по заголовку или тексту" aria-label="Поиск заметок" />
+          <button id="clear-all-btn" class="danger" type="button">Удалить все</button>
+        </div>
+
+        <ul id="notes-list" class="notes-list" aria-live="polite"></ul>
+        <p id="empty-state" class="empty-state">Пока нет заметок. Добавьте первую ✨</p>
+      </section>
+    </main>
+
+    <template id="note-template">
+      <li class="note-item">
+        <article>
+          <h2 class="note-item__title"></h2>
+          <p class="note-item__content"></p>
+          <div class="note-item__meta"></div>
+          <div class="note-item__actions">
+            <button data-action="edit" class="ghost" type="button">Редактировать</button>
+            <button data-action="delete" class="danger" type="button">Удалить</button>
+          </div>
+        </article>
+      </li>
+    </template>
+
+    <script src="app.js"></script>
+  </body>
+</html>
