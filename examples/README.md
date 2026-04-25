@@ -39,6 +39,25 @@ These examples answer the question: *"What does it actually look like when the f
 
 **Key takeaway:** All 8 agents ran in parallel and produced coherent, cross-referencing plans without coordination overhead. The output demonstrates the agency's ability to go from "find an opportunity" to "here's the full blueprint" in a single session.
 
+
+### [workflow-furniture-ecommerce.md](./workflow-furniture-ecommerce.md)
+
+**What:** A practical multi-agent execution plan for launching a furniture e-commerce website.
+
+**The scenario:** A furniture retailer needs a fast, conversion-focused website with catalog browsing, product pages, checkout, analytics, and campaign readiness.
+
+**Agents used:** Product, UX, Brand, Engineering, Marketing, and Support specialists coordinated in phased delivery from discovery through launch.
+
+**Key takeaway:** The agency can orchestrate a full commerce website launch plan, not just idea generation, with clear MVP scope and measurable outcomes.
+
+### [furniture-ecommerce-site](./furniture-ecommerce-site)
+
+**What:** A runnable static furniture store demo (HTML/CSS/JS) with catalog filtering, cart drawer, and lead capture.
+
+**The scenario:** A team needs a concrete starting point for a furniture sales website—not just planning docs.
+
+**Key takeaway:** You can launch a practical storefront prototype immediately and later migrate it to a full framework stack.
+
 ## Adding New Examples
 
 If you run an interesting multi-agent exercise, consider adding it here. Good examples show:

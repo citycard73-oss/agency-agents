@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Oak & Loom — Furniture Store</title>
+    <meta
+      name="description"
+      content="Shop modern sofas, dining tables, beds, and storage solutions with fast US delivery."
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="container topbar__inner">
+        <a class="logo" href="#">Oak & Loom</a>
+        <nav class="nav" aria-label="Primary">
+          <a href="#catalog">Catalog</a>
+          <a href="#benefits">Why us</a>
+          <a href="#contact">Contact</a>
+        </nav>
+        <button id="cartButton" class="cart-btn" aria-label="Open cart">
+          Cart <span id="cartCount">0</span>
+        </button>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="container hero__inner">
+          <div>
+            <p class="eyebrow">New spring collection</p>
+            <h1>Furniture that makes your home feel finished.</h1>
+            <p>
+              Premium materials, honest pricing, and white-glove delivery in major US cities.
+            </p>
+            <a href="#catalog" class="btn">Shop now</a>
+          </div>
+          <div class="hero__card" aria-hidden="true">
+            <p>Up to 25% off</p>
+            <strong>Living Room Essentials</strong>
+          </div>
+        </div>
+      </section>
+
+      <section id="benefits" class="benefits container" aria-label="Store benefits">
+        <article>
+          <h2>Free delivery over $799</h2>
+          <p>Fast, tracked shipping with delivery date selection at checkout.</p>
+        </article>
+        <article>
+          <h2>30-day returns</h2>
+          <p>Simple return policy with pickup scheduling from your home.</p>
+        </article>
+        <article>
+          <h2>Design consultation</h2>
+          <p>Talk to our stylist team for room planning and product matching.</p>
+        </article>
+      </section>
+
+      <section id="catalog" class="catalog container">
+        <div class="catalog__header">
+          <h2>Best Sellers</h2>
+          <label>
+            Category
+            <select id="categoryFilter" aria-label="Filter by category">
+              <option value="all">All</option>
+              <option value="Sofa">Sofas</option>
+              <option value="Bed">Beds</option>
+              <option value="Table">Tables</option>
+              <option value="Storage">Storage</option>
+            </select>
+          </label>
+        </div>
+        <div id="productGrid" class="product-grid" aria-live="polite"></div>
+      </section>
+
+      <section id="contact" class="contact container">
+        <h2>Need help choosing?</h2>
+        <p>Leave your email and we’ll send a curated set of recommendations.</p>
+        <form id="leadForm" class="lead-form">
+          <label for="email" class="sr-only">Email</label>
+          <input id="email" name="email" type="email" placeholder="you@example.com" required />
+          <button type="submit" class="btn">Get recommendations</button>
+        </form>
+        <p id="leadMessage" class="lead-message" aria-live="polite"></p>
+      </section>
+    </main>
+
+    <aside id="cartPanel" class="cart-panel" aria-label="Shopping cart" aria-hidden="true">
+      <div class="cart-panel__header">
+        <h2>Your cart</h2>
+        <button id="closeCart" class="text-btn">Close</button>
+      </div>
+      <ul id="cartItems" class="cart-items"></ul>
+      <p class="cart-total">Total: <strong id="cartTotal">$0</strong></p>
+      <button class="btn btn--full">Checkout</button>
+    </aside>
+
+    <script src="./script.js"></script>
+  </body>
+</html>
