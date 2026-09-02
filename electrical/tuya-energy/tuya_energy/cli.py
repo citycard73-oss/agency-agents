@@ -16,7 +16,7 @@ from .collector import EnergyCollector
 from .config import Config, ConfigError, load_dotenv
 from .dashboard import render as render_dashboard
 from .local import LocalDeviceBook, LocalError, LocalClient
-from .panel import Panel
+from .panel import ROLE_MAIN, Panel
 from .storage import Storage
 
 LOCAL_DEVICES_FILE = os.environ.get("TUYA_DEVICES_JSON", "devices.json")
@@ -187,11 +187,14 @@ def cmd_report(args: argparse.Namespace, config: Config) -> int:
     rows = resolve(storage, collector, args.device, config.uid)
     period = args.since or "всё время"
     print(f"Отчёт за {period}\n")
+    per_device: dict[str, float] = {}
     for row in rows:
         stats = storage.stats(row["device_id"], since=since)
         if not stats.get("samples"):
             print(f"{row['name']}: данных нет (запусти `watch`)")
             continue
+        if panel.counts_toward_total(row["device_id"], row["name"]) and stats.get("energy_delta"):
+            per_device[row["device_id"]] = stats["energy_delta"]
         span_h = (stats["last_ts"] - stats["first_ts"]) / 3600 if stats["last_ts"] else 0
         print(f"{panel.label_for(row['device_id'], row['name'])}  [{row['device_id']}]")
         print(f"  замеров        : {stats['samples']} за {span_h:.1f} ч")
@@ -203,8 +206,52 @@ def cmd_report(args: argparse.Namespace, config: Config) -> int:
         if args.price is not None and stats["energy_delta"] is not None:
             print(f"  стоимость      : {stats['energy_delta'] * args.price:.2f}")
         print()
+
+    print_total(storage, panel, rows, per_device, since, args.price)
     storage.close()
     return 0
+
+
+def print_total(
+    storage: Storage,
+    panel: Panel,
+    rows: list[Any],
+    per_device: dict[str, float],
+    since: int | None,
+    price: float | None,
+) -> None:
+    """Whole-house total: outgoing lines summed, the main meter kept apart."""
+    if len(per_device) < 2:
+        return
+    names = {row["device_id"]: row["name"] for row in rows}
+    total = sum(per_device.values())
+    print("ИТОГО ПО ДОМУ")
+    print(f"  расход по {len(per_device)} линиям: {total:.3f} кВт·ч")
+    if price is not None:
+        print(f"  стоимость              : {total * price:.2f}")
+
+    by_phase: dict[str, float] = {}
+    for device_id, value in per_device.items():
+        phase = panel.phase_for(device_id, names.get(device_id)) or "без фазы"
+        by_phase[phase] = by_phase.get(phase, 0.0) + value
+    if len(by_phase) > 1:
+        parts = "  ".join(f"{phase} {value:.3f}" for phase, value in sorted(by_phase.items()))
+        print(f"  по фазам, кВт·ч        : {parts}")
+        values = list(by_phase.values())
+        if max(values) > 0:
+            print(f"  перекос фаз            : {(max(values) - min(values)) / max(values) * 100:.0f}%")
+
+    for row in rows:
+        if panel.role_for(row["device_id"], row["name"]) != ROLE_MAIN:
+            continue
+        main_energy = storage.stats(row["device_id"], since=since).get("energy_delta")
+        if main_energy is None:
+            continue
+        print(
+            f"  по вводу «{panel.label_for(row['device_id'], row['name'])}»: {main_energy:.3f} кВт·ч "
+            f"(расхождение {main_energy - total:+.3f} — нагрузки мимо этих линий)"
+        )
+    print()
 
 
 def cmd_export(args: argparse.Namespace, config: Config) -> int:

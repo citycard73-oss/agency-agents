@@ -8,7 +8,7 @@ import sqlite3
 import time
 from contextlib import closing
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Iterable, Sequence
 
 from .meters import MeterReading
 
@@ -271,3 +271,59 @@ class Storage:
             params,
         ).fetchall()
         return [(row["day"], round(row["hi"] - row["lo"], 3)) for row in rows]
+
+    # -- aggregation across lines -----------------------------------------
+    def power_series(
+        self, device_id: str, since: int | None = None, bucket: int = 300
+    ) -> list[tuple[int, float]]:
+        """Average power per time bucket — one line of a multi-series chart."""
+        params: list[Any] = [bucket, bucket, device_id]
+        window = ""
+        if since:
+            window = " AND ts >= ?"
+            params.append(since)
+        rows = self.conn.execute(
+            f"""SELECT (ts / ?) * ? AS bucket, AVG(power) AS power
+                FROM readings
+                WHERE power IS NOT NULL AND device_id = ?{window}
+                GROUP BY bucket ORDER BY bucket""",
+            params,
+        ).fetchall()
+        return [(int(row["bucket"]), round(row["power"], 1)) for row in rows]
+
+    def combined_power(
+        self, device_ids: Sequence[str], since: int | None = None, bucket: int = 300
+    ) -> list[tuple[int, float]]:
+        """Total load of several meters: per-device average per bucket, then summed.
+
+        Bucketing is what makes the sum honest — readings from different meters
+        land seconds apart, so adding raw rows by timestamp would miss most of them.
+        """
+        if not device_ids:
+            return []
+        placeholders = ",".join("?" for _ in device_ids)
+        params: list[Any] = [bucket, bucket, *device_ids]
+        window = ""
+        if since:
+            window = " AND ts >= ?"
+            params.append(since)
+        rows = self.conn.execute(
+            f"""SELECT bucket, SUM(power) AS total FROM (
+                    SELECT device_id, (ts / ?) * ? AS bucket, AVG(power) AS power
+                    FROM readings
+                    WHERE power IS NOT NULL AND device_id IN ({placeholders}){window}
+                    GROUP BY device_id, bucket
+                ) GROUP BY bucket ORDER BY bucket""",
+            params,
+        ).fetchall()
+        return [(int(row["bucket"]), round(row["total"], 1)) for row in rows]
+
+    def combined_daily_energy(
+        self, device_ids: Sequence[str], since: int | None = None
+    ) -> list[tuple[str, float]]:
+        """Per-day consumption of several meters added together."""
+        totals: dict[str, float] = {}
+        for device_id in device_ids:
+            for day, value in self.daily_energy(device_id, since=since):
+                totals[day] = round(totals.get(day, 0.0) + value, 3)
+        return sorted(totals.items())

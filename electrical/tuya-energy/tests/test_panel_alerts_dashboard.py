@@ -338,3 +338,144 @@ class DashboardTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+PANEL_3PHASE = """
+[defaults.limits]
+voltage_min = 198
+voltage_max = 253
+
+[[device]]
+id = "l1"
+room = "Дом"
+line = "розетки"
+phase = "L1"
+
+[[device]]
+id = "l2"
+room = "Дом"
+line = "свет"
+phase = "L2"
+
+[[device]]
+id = "l3"
+room = "Дом"
+line = "кухня"
+phase = "L3"
+
+[[device]]
+id = "main"
+room = "Ввод"
+line = "питание дома"
+role = "main"
+
+[[device]]
+id = "water"
+line = "полив"
+role = "ignore"
+"""
+
+
+class ThreePhaseTests(unittest.TestCase):
+    """Three modules on three phases, summed as one household total."""
+
+    def setUp(self):
+        import tomllib
+
+        self.tmp = tempfile.TemporaryDirectory()
+        self.storage = Storage(Path(self.tmp.name) / "p.db")
+        self.panel = Panel.parse(tomllib.loads(PANEL_3PHASE))
+        self.storage.upsert_devices(
+            [
+                {"id": "l1", "name": "RV3 1"},
+                {"id": "l2", "name": "RV3 2"},
+                {"id": "l3", "name": "RV3 3"},
+                {"id": "main", "name": "ДОМ питание"},
+                {"id": "water", "name": "RAINMATIC"},
+            ]
+        )
+        self.base = int(time.time()) - 3600
+        # 1.0 / 2.0 / 3.0 kWh on the three lines; the main meter sees 6.5.
+        for device_id, power, start, step in (
+            ("l1", 500.0, 100.0, 1.0),
+            ("l2", 900.0, 200.0, 2.0),
+            ("l3", 300.0, 300.0, 3.0),
+            ("main", 1700.0, 400.0, 6.5),
+        ):
+            for index, energy in enumerate((start, start + step)):
+                self.storage.add_reading(
+                    reading(device_id, power=power, energy=energy, ts=self.base + index * 600)
+                )
+
+    def tearDown(self):
+        self.storage.close()
+        self.tmp.cleanup()
+
+    def test_role_decides_what_counts_toward_the_total(self):
+        self.assertTrue(self.panel.counts_toward_total("l1", "RV3 1"))
+        self.assertFalse(self.panel.counts_toward_total("main", "ДОМ питание"))
+        self.assertFalse(self.panel.counts_toward_total("water", "RAINMATIC"))
+
+    def test_short_label_keeps_legends_readable(self):
+        self.assertEqual(self.panel.short_label_for("l1", "RV3 1"), "L1 · розетки")
+        self.assertEqual(self.panel.short_label_for("zzz", "Чужой"), "Чужой")
+
+    def test_power_axis_never_goes_negative(self):
+        from tuya_energy.dashboard import _bounds
+
+        # padding that would dip below zero is clamped for a non-negative series
+        self.assertEqual(_bounds([10.0, 100.0])[0], 0.0)
+        # padding that stays above zero is left alone, so the plot keeps its detail
+        self.assertGreater(_bounds([100.0, 300.0])[0], 0.0)
+        # a genuinely negative series still gets its padding
+        self.assertLess(_bounds([-5.0, 5.0])[0], -5.0)
+
+    def test_phase_is_read_from_the_map(self):
+        self.assertEqual(self.panel.phase_for("l2", "RV3 2"), "L2")
+        self.assertIsNone(self.panel.phase_for("main", "ДОМ питание"))
+
+    def test_combined_power_sums_lines_within_a_bucket(self):
+        combined = self.storage.combined_power(["l1", "l2", "l3"], bucket=3600)
+        self.assertTrue(combined)
+        self.assertAlmostEqual(combined[0][1], 1700.0, places=1)
+
+    def test_combined_power_of_no_devices_is_empty(self):
+        self.assertEqual(self.storage.combined_power([], bucket=60), [])
+
+    def test_power_series_is_bucketed_per_device(self):
+        series = self.storage.power_series("l2", bucket=3600)
+        self.assertTrue(all(value == 900.0 for _, value in series))
+
+    def test_combined_daily_energy_adds_lines_up(self):
+        daily = self.storage.combined_daily_energy(["l1", "l2", "l3"])
+        self.assertAlmostEqual(sum(value for _, value in daily), 6.0, places=2)
+
+    def test_dashboard_totals_exclude_the_main_meter(self):
+        html = render(self.storage, self.panel, period_label="24h")
+        # 1.0 + 2.0 + 3.0 kWh from the lines, not 6.5 from the main meter
+        self.assertIn("6.00", html)
+        self.assertIn("Дом целиком", html)
+        self.assertIn("сумма по 3 линиям", html)
+
+    def test_dashboard_reports_the_main_meter_separately(self):
+        html = render(self.storage, self.panel)
+        self.assertIn("По вводу", html)
+        self.assertIn("расхождение +0.50", html)
+
+    def test_dashboard_shows_per_phase_breakdown_and_legend(self):
+        html = render(self.storage, self.panel)
+        self.assertIn("Расход по фазам", html)
+        self.assertIn("Перекос фаз", html)
+        self.assertIn("Мощность по линиям", html)
+        self.assertIn("L1 · розетки", html)
+
+    def test_ignored_device_gets_no_card(self):
+        html = render(self.storage, self.panel)
+        self.assertNotIn("RAINMATIC", html)
+
+    def test_more_lines_than_slots_fold_into_other(self):
+        for extra in ("x1", "x2"):
+            self.storage.upsert_devices([{"id": extra, "name": f"Линия {extra}"}])
+            self.storage.add_reading(reading(extra, power=100.0, energy=1.0, ts=self.base))
+        html = render(self.storage, self.panel)
+        self.assertIn("прочие", html)

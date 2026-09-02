@@ -43,6 +43,13 @@ class Limits:
         return replace(base, **known)
 
 
+ROLE_LINE = "line"    # обычная отходящая линия, входит в общий расход
+ROLE_MAIN = "main"    # ввод: считает то же, что линии вместе — в сумму не берём
+ROLE_IGNORE = "ignore"  # не электрика (полив и прочее)
+
+PHASES = ("L1", "L2", "L3")
+
+
 @dataclass(frozen=True)
 class PanelEntry:
     device_id: str | None = None
@@ -52,6 +59,8 @@ class PanelEntry:
     line: str | None = None
     breaker: str | None = None
     load: str | None = None
+    phase: str | None = None
+    role: str = ROLE_LINE
     notes: str | None = None
     limits: Limits = field(default_factory=Limits)
 
@@ -98,6 +107,8 @@ class Panel:
                     line=raw.get("line"),
                     breaker=raw.get("breaker"),
                     load=raw.get("load"),
+                    phase=(raw.get("phase") or "").upper() or None,
+                    role=(raw.get("role") or ROLE_LINE).lower(),
                     notes=raw.get("notes"),
                     limits=Limits.from_dict(raw.get("limits"), base=defaults),
                 )
@@ -114,6 +125,26 @@ class Panel:
                 if entry.match and entry.match.lower() in lowered:
                     return entry
         return None
+
+    def role_for(self, device_id: str, name: str | None = None) -> str:
+        entry = self.entry_for(device_id, name)
+        return entry.role if entry else ROLE_LINE
+
+    def phase_for(self, device_id: str, name: str | None = None) -> str | None:
+        entry = self.entry_for(device_id, name)
+        return entry.phase if entry else None
+
+    def counts_toward_total(self, device_id: str, name: str | None = None) -> bool:
+        """Only outgoing lines add up; the main meter measures the same energy."""
+        return self.role_for(device_id, name) == ROLE_LINE
+
+    def short_label_for(self, device_id: str, name: str | None = None) -> str:
+        """Just the line, for legends where the room prefix repeats on every entry."""
+        entry = self.entry_for(device_id, name)
+        if not entry:
+            return name or device_id
+        short = entry.line or entry.label or entry.load or entry.room or name or device_id
+        return f"{entry.phase} · {short}" if entry.phase else short
 
     def limits_for(self, device_id: str, name: str | None = None) -> Limits:
         entry = self.entry_for(device_id, name)
