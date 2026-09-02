@@ -1,0 +1,49 @@
+# Карта щита: какой счётчик какую линию питает и какие у неё пороги.
+# Устройство находится по `id` (точный device_id из `tuya-energy devices`),
+# либо по `match` — куску имени из приложения Smart Life.
+# Заполни room/line/breaker/load под свой щит — они попадут в отчёты,
+# алерты и дашборд вместо безликого "Умный счетчик RV3 3".
+
+[defaults.limits]
+voltage_min = 198     # ГОСТ 29322: 230 В −10 %
+voltage_max = 253     # 230 В +10 %
+offline_after = 600   # секунд тишины, после которых считаем счётчик недоступным
+
+[[device]]
+match = "RV3 на DIN-рейку 3"
+room = "Гостиная"
+line = "линия 3"
+breaker = "C16"
+load = "уточнить"
+[device.limits]
+current_max = 16
+
+[[device]]
+match = "RV3 на DIN-рейку 2"
+room = "Гостиная"
+line = "линия 2"
+breaker = "C16"
+load = "уточнить"
+[device.limits]
+current_max = 16
+
+# Идёт последним: "RV3 на DIN-рейку" — подстрока имён 2 и 3, поэтому
+# более конкретные записи должны стоять выше.
+[[device]]
+match = "RV3 на DIN-рейку"
+room = "Гостиная"
+line = "линия 1"
+breaker = "C16"
+load = "уточнить"
+[device.limits]
+current_max = 16
+
+[[device]]
+match = "ДОМ питание"
+room = "Ввод"
+line = "питание дома"
+breaker = "C50"
+load = "весь дом"
+[device.limits]
+current_max = 45
+power_max = 10000

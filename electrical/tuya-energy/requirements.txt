@@ -1,1 +1,4 @@
 requests>=2.31
+
+# Нужен только для локального опроса без облака (`--local`):
+# pip install tinytuya

@@ -41,6 +41,19 @@ CREATE TABLE IF NOT EXISTS readings (
 
 CREATE INDEX IF NOT EXISTS readings_device_ts ON readings (device_id, ts);
 CREATE UNIQUE INDEX IF NOT EXISTS readings_unique ON readings (device_id, ts);
+
+CREATE TABLE IF NOT EXISTS alerts (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    device_id TEXT NOT NULL,
+    ts        INTEGER NOT NULL,
+    rule      TEXT NOT NULL,
+    severity  TEXT NOT NULL,
+    message   TEXT NOT NULL,
+    value     REAL,
+    limit_value REAL
+);
+
+CREATE INDEX IF NOT EXISTS alerts_device_ts ON alerts (device_id, ts);
 """
 
 READING_COLUMNS = (
@@ -200,3 +213,61 @@ class Storage:
                     ]
                 )
         return len(rows)
+
+    # -- alerts -----------------------------------------------------------
+    def add_alert(self, alert: Any) -> None:
+        with self.conn:
+            self.conn.execute(
+                """INSERT INTO alerts (device_id, ts, rule, severity, message, value, limit_value)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    alert.device_id,
+                    alert.ts,
+                    alert.rule,
+                    alert.severity,
+                    alert.message,
+                    alert.value,
+                    alert.limit_value,
+                ),
+            )
+
+    def alerts(
+        self,
+        device_id: str | None = None,
+        since: int | None = None,
+        limit: int = 200,
+    ) -> list[sqlite3.Row]:
+        query = "SELECT * FROM alerts WHERE 1=1"
+        params: list[Any] = []
+        if device_id:
+            query += " AND device_id = ?"
+            params.append(device_id)
+        if since:
+            query += " AND ts >= ?"
+            params.append(since)
+        query += " ORDER BY ts DESC LIMIT ?"
+        params.append(limit)
+        return list(self.conn.execute(query, params))
+
+    def last_alert(self, device_id: str, rule: str) -> sqlite3.Row | None:
+        return self.conn.execute(
+            "SELECT * FROM alerts WHERE device_id = ? AND rule = ? ORDER BY ts DESC LIMIT 1",
+            (device_id, rule),
+        ).fetchone()
+
+    def daily_energy(self, device_id: str, since: int | None = None) -> list[tuple[str, float]]:
+        """Per-day consumption: last minus first energy counter of each day."""
+        params: list[Any] = [device_id]
+        window = ""
+        if since:
+            window = " AND ts >= ?"
+            params.append(since)
+        rows = self.conn.execute(
+            f"""SELECT date(ts, 'unixepoch', 'localtime') AS day,
+                       MIN(energy_total) AS lo, MAX(energy_total) AS hi
+                FROM readings
+                WHERE device_id = ? AND energy_total IS NOT NULL{window}
+                GROUP BY day ORDER BY day""",
+            params,
+        ).fetchall()
+        return [(row["day"], round(row["hi"] - row["lo"], 3)) for row in rows]
