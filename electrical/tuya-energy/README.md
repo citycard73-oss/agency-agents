@@ -38,7 +38,7 @@ In 50 А макс, Wi-Fi 2.4 ГГц, работает через Tuya Smart / Sm
 ## 2. Установка
 
 ```bash
-cd smart-home/tuya-energy
+cd electrical/tuya-energy
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
